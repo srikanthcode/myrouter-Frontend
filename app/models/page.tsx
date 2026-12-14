@@ -10,19 +10,23 @@ import {
   fetchJson,
   formatDualPricing,
   getFilteredDefaultModels,
+  unwrapProviders,
   DEFAULT_PROVIDERS,
   type ModelSummary,
   type PlansApiResponse,
-  type ProviderSummary,
+  type ProvidersApiResponse,
 } from "@/lib/server-api";
+import { DEFAULT_USD_TO_INR_RATE } from "@/lib/pricing-engine";
+import { buildPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export const metadata: Metadata = {
-  title: "AI Model Directory — Frontier AI Models & LLMs | ProRouter",
+export const metadata: Metadata = buildPageMetadata({
+  title: "AI Model Directory — Frontier AI Models & LLMs",
   description:
     "Explore curated frontier AI models including DeepSeek V4.1 Flash, Qwen3.8-27B, Claude 3.7 Sonnet, Gemini Pro, and OpenAI. Compare real-time token pricing in INR and USD with India localized developer rates.",
+  path: "/models",
   keywords: [
     "AI models",
     "LLM directory",
@@ -35,18 +39,8 @@ export const metadata: Metadata = {
     "ProRouter models",
     "India AI API discount",
   ],
-  alternates: {
-    canonical: "https://www.prorouter.in/models",
-  },
-  openGraph: {
-    title: "AI Model Directory — Frontier AI Models & APIs | ProRouter",
-    description:
-      "Explore curated frontier AI models with unified API keys and transparent token pricing in INR & USD.",
-    url: "https://www.prorouter.in/models",
-    siteName: "ProRouter",
-    type: "website",
-  },
-};
+  openGraphTitle: "AI Model Directory — Frontier AI Models & APIs | ProRouter",
+});
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -73,7 +67,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Searc
 
   const [modelsRes, providersRes, plansRes] = await Promise.all([
     fetchJson<{ items: ModelSummary[]; total: number }>(`/models?${params.toString()}`),
-    fetchJson<ProviderSummary[]>("/providers"),
+    fetchJson<ProvidersApiResponse>("/providers"),
     fetchJson<PlansApiResponse>("/plans"),
   ]);
 
@@ -86,7 +80,9 @@ export default async function ModelsPage({ searchParams }: { searchParams: Searc
     return true;
   });
 
-  const providers = providersRes && providersRes.length > 0 ? providersRes : DEFAULT_PROVIDERS;
+  const liveProviders = unwrapProviders(providersRes);
+  const providers = liveProviders.length > 0 ? liveProviders : DEFAULT_PROVIDERS;
+  const usdToInrRate = plansRes?.config?.usdToInrRate ?? DEFAULT_USD_TO_INR_RATE;
 
   const freeDetails = plansRes?.config?.freeEligibleModelDetails ?? [
     { slug: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", status: "active" },
@@ -114,7 +110,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Searc
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-good/15 border border-good/30 px-3 py-0.5 text-xs font-semibold text-good">
                   🇮🇳 India Developer Advantage
                 </span>
-                <span className="text-[12px] font-mono text-accent">₹85.00 INR = $1.00 USD Policy Rate · Start from ₹1</span>
+                <span className="text-[12px] font-mono text-accent">₹{usdToInrRate.toFixed(2)} INR = $1.00 USD Policy Rate · Start from ₹1</span>
               </div>
               <p className="text-[13.5px] leading-relaxed text-mut">
                 Models charging <strong className="text-fg">$1.00 USD / 1M tokens</strong> globally are billed at localized INR rates in India with instant <strong className="text-fg">UPI (Google Pay, PhonePe, Paytm, BHIM)</strong>, RuPay, and custom recharges starting at <strong className="text-fg">₹1</strong> via Razorpay.
@@ -195,6 +191,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Searc
           initialCurrency={currency}
           initialCategory={category}
           initialQuery={q}
+          usdToInrRate={usdToInrRate}
         />
       </div>
     </PublicShell>
